@@ -45,6 +45,10 @@ An issuer can attach a certificate PDF (up to 2 MB) when issuing a credential, o
 
 Each credential with a PDF shows **View certificate PDF**, and the certificate view shows **Open certificate PDF**. The link has the form `/?credential=<id>&pdf=1#verify`. The browser reads the hash from the chain, downloads `/documents/<sha256>.pdf` and hashes it. The PDF is displayed only when the two hashes match. Anyone with the credential ID can open the PDF, so it discloses everything printed on it.
 
+A verifier who only has the PDF can choose **Certificate PDF** on **Verify a credential**. The browser hashes the file without uploading it, the server looks the hash up among attached PDFs, and every match is confirmed against the chain before it is shown. Only the original file matches; an edited, printed or re-saved copy has a different hash. PDFs attached outside CredChain's own upload are not in the lookup.
+
+The certificate view carries a QR code, served from `/qr/<credential id>.svg`, that opens the credential's verification page, so a printed certificate can be checked with a phone.
+
 Uploads that are never attached on-chain, for example after a cancelled confirmation, are deleted after 24 hours. In the same way, the private proof saved before an `issue` transaction is deleted if no credential reaches the chain within 7 days. Retrying the same form after that simply saves it again.
 
 ### Revocation

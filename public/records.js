@@ -163,6 +163,19 @@ function openRevoke(rec){
   });
 }
 
+// Finds the credential a certificate PDF belongs to by its fingerprint. The file never leaves the browser;
+// the server only receives the SHA-256 hash, and the chain confirms every match.
+export async function findByPdf(file){
+  if(!file?.size)throw Error('Choose the certificate PDF.');
+  if(file.size>maxPdfBytes)throw Error('This file is larger than any CredChain certificate, so it cannot match one.');
+  const bytes=await file.arrayBuffer();
+  if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('That file is not a PDF.');
+  const {digests}=await api('find-document',{sha256:await sha256(bytes)});
+  if(!digests.length)throw Error('No credential has this exact PDF. An edited, printed or re-saved copy will not match; ask the holder for the original file or their verification link.');
+  display(await Promise.all(digests.map(d=>record(d))),'Verification result');
+  return 'This PDF is the exact file whose fingerprint was recorded on the chain for '+(digests.length===1?'this credential':'these credentials')+'.';
+}
+
 export async function portfolio(wallet,page=0){
   wallet=getAddress(wallet);
   const count=Number(await creds.count(wallet));

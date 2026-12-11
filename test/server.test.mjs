@@ -240,6 +240,27 @@ test('only the issuing wallet uploads PDFs, and unattached uploads are cleaned u
   assert.equal((await fetch(app.origin+'/documents/'+uploadA.body.sha256.slice(2)+'.pdf')).status,200);
   assert.equal((await fetch(app.origin+'/documents/'+pdfHash(pdfB).slice(2)+'.pdf')).status,404);
   assert.deepEqual(await cleanupDocuments({store,pdfStore,documents:chain.documents,now:Date.now()+25*3600000}),{kept:0,removed:0});
+
+  // Anyone holding the attached PDF finds its credential; other files find nothing.
+  assert.deepEqual((await app.call('/api/find-document',{sha256:uploadA.body.sha256})).body,{digests:[keptDigest]});
+  assert.deepEqual((await app.call('/api/find-document',{sha256:pdfHash(Buffer.from('%PDF-1.4 edited copy'))})).body,{digests:[]});
+  assert.match((await app.call('/api/find-document',{sha256:'not a hash'})).body.error,/Invalid PDF fingerprint/);
+  // A fingerprint Supabase lists but the chain does not record is not reported.
+  const unattached=proof('Never attached');
+  const unattachedDigest=(await app.call('/api/draft',{proof:unattached},issuer)).body.digest;
+  await store.trackDocument(uploadA.body.sha256,unattachedDigest);
+  assert.deepEqual((await app.call('/api/find-document',{sha256:uploadA.body.sha256})).body,{digests:[keptDigest]},'the chain confirms every match');
+});
+
+test('every credential has a QR code that opens its verification page',async()=>{
+  const app=await startApp();
+  const digest='0x'+'ab'.repeat(32);
+  const res=await fetch(app.origin+'/qr/'+digest+'.svg');
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get('content-type'),'image/svg+xml');
+  assert.match(res.headers.get('cache-control'),/immutable/);
+  assert.match(await res.text(),/^<svg [^>]*viewBox="0 0 (\d+) \1"[\s\S]*<path fill="#0e1512" d="M/);
+  assert.equal((await fetch(app.origin+'/qr/0xnothex.svg')).status,400);
 });
 
 test('drafts never issued on-chain are removed after the grace period',async()=>{

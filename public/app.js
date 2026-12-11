@@ -1,7 +1,7 @@
 // Page router. Each workspace lives in its own module.
-import {$,esc,short,data,field,submit,panel,status,wire,api,accountDetails,config,state,hooks,creds,revs,hashProof,walletLine,walletName,updateRoleNavigation,saveSession} from '/core.js';
+import {$,esc,short,data,field,submit,panel,status,wire,api,accountDetails,config,state,hooks,creds,docs,revs,hashProof,walletLine,walletName,updateRoleNavigation,saveSession} from '/core.js';
 import {authView,resumeSignIn} from '/auth.js';
-import {record,display,showEvidence,showPdf,portfolio} from '/records.js';
+import {record,display,showEvidence,showPdf,portfolio,findByPdf} from '/records.js';
 import {issuePage} from '/issue.js';
 import {registerPage,reviewPage} from '/review.js';
 import {verifyBatch} from '/batch.js';
@@ -20,11 +20,13 @@ let tab='digest';
 const hero=(page,eyebrow,title,sub)=>'<section class="hero" data-page="'+page+'"><div><h1>'+title+'</h1><p>'+sub+'</p></div></section>';
 
 function verifyForm(){
-  const names={digest:'Credential ID',wallet:'Student wallet',file:'Proof file',batch:'Batch check'};
-  const input=tab==='batch'?'<label>Credential IDs<textarea name="ids" required maxlength="4000" placeholder="Paste up to 50 IDs, one per line"></textarea></label>'
+  const names={digest:'Credential ID',...(docs?{pdf:'Certificate PDF'}:{}),wallet:'Student wallet',file:'Proof file',batch:'Batch check'};
+  const note=tab==='pdf'?'<p class="form-note">The file is fingerprinted in your browser and is not uploaded. Only the original PDF matches; an edited, printed or re-saved copy will not.</p>':'';
+  const input=tab==='pdf'?field('Certificate PDF','pdf','type="file" accept="application/pdf,.pdf"')
+    :tab==='batch'?'<label>Credential IDs<textarea name="ids" required maxlength="4000" placeholder="Paste up to 50 IDs, one per line"></textarea></label>'
     :tab==='file'?field('Credential proof or transcript bundle','file','type="file" accept=".json,application/json"')
     :field(names[tab],'query','spellcheck="false" placeholder="'+(tab==='wallet'?'0x… student address':'0x… credential digest')+'"');
-  return panel('<h2>Look up a record</h2><div class="tabs">'+Object.entries(names).map(([k,n])=>'<button class="'+(tab===k?'on':'')+'" data-tab="'+k+'" aria-label="'+n+'" aria-pressed="'+(tab===k)+'">'+n+'</button>').join('')+'</div><form id="lookup"><div class="row">'+input+submit('Verify')+'</div></form>');
+  return panel('<h2>Look up a record</h2><div class="tabs">'+Object.entries(names).map(([k,n])=>'<button class="'+(tab===k?'on':'')+'" data-tab="'+k+'" aria-label="'+n+'" aria-pressed="'+(tab===k)+'">'+n+'</button>').join('')+'</div><form id="lookup"><div class="row">'+input+submit('Verify')+'</div>'+note+'</form>');
 }
 
 async function verifyPage(body,gen){
@@ -33,11 +35,13 @@ async function verifyPage(body,gen){
   wire('#lookup','submit',async e=>{
     $('#results').innerHTML='';status('Reading registry…');
     const v=data(e.target);
-    if(tab==='batch')await verifyBatch(v.ids,creds,esc,revs);
+    let note='';
+    if(tab==='pdf')note=await findByPdf(v.pdf);
+    else if(tab==='batch')await verifyBatch(v.ids,creds,esc,revs);
     else if(tab==='wallet')await portfolio(v.query.trim());
     else if(tab==='file'){const verified=await readProofFile(v.file,record,hashProof);display(verified.rows,verified.title)}
     else display([await record(v.query.trim())],'Verification result');
-    status('');
+    status(note);
   });
   const url=new URL(location.href),params=new URLSearchParams(url.search),incoming=params.get('credential');
   if(!incoming)return;
